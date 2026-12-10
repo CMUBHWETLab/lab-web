@@ -1,0 +1,203 @@
+const menuButton = document.querySelector('.menu-toggle');
+const navigation = document.querySelector('#site-nav');
+
+menuButton?.addEventListener('click', () => {
+  const isOpen = menuButton.getAttribute('aria-expanded') === 'true';
+  menuButton.setAttribute('aria-expanded', String(!isOpen));
+  menuButton.setAttribute('aria-label', isOpen ? '開啟選單' : '關閉選單');
+  navigation.classList.toggle('is-open', !isOpen);
+});
+
+navigation?.querySelectorAll('a').forEach((link) => {
+  link.addEventListener('click', () => {
+    navigation.classList.remove('is-open');
+    menuButton?.setAttribute('aria-expanded', 'false');
+    menuButton?.setAttribute('aria-label', '開啟選單');
+  });
+});
+
+document.querySelector('#year').textContent = new Date().getFullYear();
+
+// The Worker accepts { question } and returns { answer }; each question is independent.
+const ASSISTANT_ENDPOINT = 'https://lab-assistant.sf151210.workers.dev';
+const assistant = document.createElement('div');
+assistant.className = 'lab-assistant';
+assistant.innerHTML = `
+  <div class="assistant-welcome" hidden>
+    <button class="assistant-welcome-message" type="button">歡迎來到我們實驗室，有相關問題，歡迎詢問我哦！</button>
+    <button class="assistant-welcome-close" type="button" aria-label="關閉歡迎訊息">×</button>
+  </div>
+  <button class="assistant-toggle" type="button" aria-label="羊駝小助手" title="和羊駝小助手聊天" aria-expanded="false" aria-controls="assistant-panel">
+    <svg class="assistant-llama" viewBox="0 0 104 120" fill="none" aria-hidden="true">
+      <g stroke="#304b48" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M32 87v22c0 5 11 5 11 0V94m24-5v20c0 5 11 5 11 0V85" fill="#eadcc7"/>
+        <path d="M77 69c11 0 16-8 13-14-1 7-7 7-12 6" fill="#fff7e9"/>
+        <path d="M27 55V39c-8-3-9-16-1-20L23 6c-1-6 7-5 10 1l5 10h6l4-12c2-6 10-4 9 2l-2 15c7 6 5 15-2 20v21c7-6 17-5 23-1 8-1 13 5 12 11 6 7 3 16-3 19-2 8-11 11-18 7-6 5-15 4-19-1-9 4-18-1-19-8-8-3-10-12-5-18-4-6-2-12 3-17Z" fill="#fff7e9"/>
+        <path d="m28 8 4 10m20-11-3 12" stroke="#dba9a0" stroke-width="3"/>
+        <path d="M30 48c7 4 15 4 23 0v12c-8 4-16 4-23 0Z" fill="#34736f"/>
+        <path d="m43 61 3 15 9-4-4-13" fill="#81b7b2"/>
+        <path d="M37 22c2-5 7-5 10-1" stroke="#e2d3bd"/>
+        <path d="M34 76c3-3 6-3 9 0m15 7c3-3 6-3 9 0m6-12c2-2 4-2 6 0" stroke="#e2d3bd"/>
+        <ellipse cx="39" cy="36" rx="10" ry="7" fill="#edddc7" stroke="none"/>
+        <path d="m37 34 2 2 2-2m-2 2v3" stroke-width="1.6"/>
+      </g>
+      <circle cx="29" cy="29" r="2" fill="#304b48"/><circle cx="48" cy="29" r="2" fill="#304b48"/>
+      <ellipse cx="27" cy="35" rx="3.5" ry="2" fill="#efc3b5"/><ellipse cx="51" cy="35" rx="3.5" ry="2" fill="#efc3b5"/>
+    </svg>
+  </button>
+  <section class="assistant-panel" id="assistant-panel" aria-labelledby="assistant-title" hidden>
+    <header class="assistant-header">
+      <div><span class="assistant-eyebrow">CMUBH LAB</span><h2 id="assistant-title">小助手</h2></div>
+      <button class="assistant-close" type="button" aria-label="關閉小助手">×</button>
+    </header>
+    <div class="assistant-messages" role="log" aria-label="對話紀錄" aria-live="polite" aria-relevant="additions text">
+      <p class="assistant-message assistant-message--bot">歡迎來到我們實驗室，有相關問題，歡迎詢問我哦！</p>
+    </div>
+    <div class="assistant-suggestions" aria-label="試試這些問題">
+      <button type="button">請介紹研究室</button><button type="button">如何聯絡研究室？</button>
+    </div>
+    <p class="assistant-status" role="status"></p>
+    <form class="assistant-form">
+      <label class="sr-only" for="assistant-question">詢問小助手</label>
+      <textarea id="assistant-question" name="question" rows="2" maxlength="1000" placeholder="輸入問題，Enter 傳送…" required></textarea>
+      <button class="assistant-send" type="submit">傳送</button>
+    </form>
+    <nav class="assistant-links" aria-label="研究室相關頁面"><a href="research.html">研究主題 ↗</a><a href="contact.html">聯絡資訊 ↗</a></nav>
+  </section>`;
+document.body.append(assistant);
+
+const assistantToggle = assistant.querySelector('.assistant-toggle');
+const assistantPanel = assistant.querySelector('.assistant-panel');
+const assistantInput = assistant.querySelector('textarea');
+const assistantForm = assistant.querySelector('form');
+const assistantSend = assistant.querySelector('.assistant-send');
+const assistantMessages = assistant.querySelector('.assistant-messages');
+const assistantStatus = assistant.querySelector('.assistant-status');
+const assistantSuggestions = assistant.querySelector('.assistant-suggestions');
+let assistantBusy = false;
+const assistantWelcome = assistant.querySelector('.assistant-welcome');
+let welcomeTimer;
+let welcomeHideTimer;
+
+function hideAssistantWelcome() {
+  clearTimeout(welcomeTimer);
+  clearTimeout(welcomeHideTimer);
+  assistantWelcome.hidden = true;
+}
+
+// Greet briefly after arrival, then at irregular intervals while the chat is closed.
+function scheduleAssistantWelcome(delay = 45000 + Math.random() * 45000) {
+  hideAssistantWelcome();
+  if (!assistantPanel.hidden || document.hidden) return;
+  welcomeTimer = setTimeout(() => {
+    if (!assistantPanel.hidden || document.hidden) return;
+    assistantWelcome.hidden = false;
+    welcomeHideTimer = setTimeout(() => scheduleAssistantWelcome(), 8000);
+  }, delay);
+}
+
+assistant.querySelector('.assistant-welcome-message').addEventListener('click', () => setAssistantOpen(true));
+assistant.querySelector('.assistant-welcome-close').addEventListener('click', () => scheduleAssistantWelcome());
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) hideAssistantWelcome();
+  else scheduleAssistantWelcome();
+});
+window.addEventListener('pagehide', hideAssistantWelcome);
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) scheduleAssistantWelcome();
+});
+scheduleAssistantWelcome(5000);
+
+function setAssistantOpen(open) {
+  assistantPanel.hidden = !open;
+  assistantToggle.setAttribute('aria-expanded', String(open));
+  if (open) {
+    hideAssistantWelcome();
+    assistantInput.focus();
+  } else {
+    assistantToggle.focus();
+    scheduleAssistantWelcome();
+  }
+}
+
+assistantToggle.addEventListener('click', () => setAssistantOpen(assistantPanel.hidden));
+assistant.querySelector('.assistant-close').addEventListener('click', () => setAssistantOpen(false));
+assistant.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !assistantPanel.hidden) {
+    event.preventDefault();
+    setAssistantOpen(false);
+  }
+});
+
+function addAssistantMessage(text, speaker) {
+  const message = document.createElement('p');
+  message.className = `assistant-message assistant-message--${speaker}`;
+  // Never interpret user input or model output as HTML.
+  message.textContent = text;
+  assistantMessages.append(message);
+  message.scrollIntoView({ block: 'nearest' });
+}
+
+assistantSuggestions.querySelectorAll('button').forEach((button) => {
+  button.addEventListener('click', () => {
+    if (assistantBusy) return;
+    assistantInput.value = button.textContent;
+    assistantForm.requestSubmit();
+  });
+});
+
+// Keep Enter available to Chinese/Japanese input methods while composing.
+assistantInput.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+  event.preventDefault();
+  if (!event.repeat && !assistantBusy) assistantForm.requestSubmit();
+});
+
+assistantForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const question = assistantInput.value.trim();
+  if (assistantBusy || !question) return;
+  assistantBusy = true;
+  assistantSend.disabled = true;
+  assistantInput.readOnly = true;
+  assistantSuggestions.hidden = true;
+  addAssistantMessage(question, 'user');
+  assistantInput.value = '';
+  assistantStatus.textContent = '正在思考，請稍候…';
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 45000);
+
+  try {
+    const response = await fetch(ASSISTANT_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question }),
+      signal: controller.signal,
+      credentials: 'omit',
+    });
+    if (!response.ok) {
+      if (response.status === 429) throw new Error('目前詢問人數較多，請稍後再試。');
+      throw new Error('AI 暫時無法回應，請稍後再試。');
+    }
+    const data = await response.json();
+    if (typeof data.answer !== 'string' || !data.answer.trim()) {
+      throw new Error('未收到有效回答，請稍後再試。');
+    }
+    addAssistantMessage(data.answer, 'bot');
+    assistantStatus.textContent = '';
+  } catch (error) {
+    assistantInput.value = question;
+    assistantStatus.textContent = error.name === 'AbortError'
+      ? '等待回答逾時，問題已保留，請再按傳送重試。'
+      : error instanceof TypeError
+        ? '無法連線，請確認網路後再按傳送。測試請使用正式 GitHub Pages 網站。'
+        : error instanceof SyntaxError
+          ? '收到的回應格式有誤，請稍後再試。'
+          : error.message;
+  } finally {
+    clearTimeout(timeout);
+    assistantBusy = false;
+    assistantSend.disabled = false;
+    assistantInput.readOnly = false;
+  }
+});
