@@ -129,11 +129,42 @@ assistant.addEventListener('keydown', (event) => {
   }
 });
 
+function appendAssistantLinks(message, text) {
+  // Recognize plain URLs and Markdown links without interpreting model output as HTML.
+  const links = /\[([^\]\n]+)\]\((https?:\/\/[^\s<>"()]+)\)|(https?:\/\/[^\s<>"\[\]()「」『』，。！？；：、（）]+)/gu;
+  let offset = 0;
+  for (const match of text.matchAll(links)) {
+    message.append(document.createTextNode(text.slice(offset, match.index)));
+    const rawUrl = match[2] || match[3];
+    const urlText = match[2] ? rawUrl : rawUrl.replace(/[.,!?;:]+$/u, '');
+    try {
+      const url = new URL(urlText);
+      if (!['https:', 'http:'].includes(url.protocol)) throw new Error('Unsupported URL');
+      const link = document.createElement('a');
+      link.href = url.href;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      const isDoctorBooking = url.protocol === 'https:' &&
+        url.hostname === 'www2.bh.cmu.edu.tw' &&
+        url.pathname === '/OnlineAppointment/DoctorInfo' &&
+        url.searchParams.get('DocNo') === 'D66753';
+      link.textContent = isDoctorBooking ? '谷醫師門診掛號 ↗' : (match[1] || urlText);
+      link.setAttribute('aria-label', `${link.textContent}（另開新視窗）`);
+      message.append(link);
+      if (!match[2]) message.append(document.createTextNode(rawUrl.slice(urlText.length)));
+    } catch {
+      message.append(document.createTextNode(match[0]));
+    }
+    offset = match.index + match[0].length;
+  }
+  message.append(document.createTextNode(text.slice(offset)));
+}
+
 function addAssistantMessage(text, speaker) {
   const message = document.createElement('p');
   message.className = `assistant-message assistant-message--${speaker}`;
-  // Never interpret user input or model output as HTML.
-  message.textContent = text;
+  if (speaker === 'bot') appendAssistantLinks(message, text);
+  else message.textContent = text;
   assistantMessages.append(message);
   message.scrollIntoView({ block: 'nearest' });
 }
