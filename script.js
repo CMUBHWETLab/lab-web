@@ -21,13 +21,25 @@ document.querySelector('#year').textContent = new Date().getFullYear();
 // The Worker accepts { question } and returns { answer }; each question is independent.
 const ASSISTANT_ENDPOINT = 'https://lab-assistant.sf151210.workers.dev';
 const assistant = document.createElement('div');
-assistant.className = 'lab-assistant';
+assistant.className = 'lab-assistant is-christmas';
 assistant.innerHTML = `
   <div class="assistant-welcome" hidden>
     <button class="assistant-welcome-message" type="button">歡迎來到我們實驗室，有相關問題，歡迎詢問我哦！</button>
     <button class="assistant-welcome-close" type="button" aria-label="關閉歡迎訊息">×</button>
   </div>
-  <button class="assistant-toggle" type="button" aria-label="羊駝小助手" title="和羊駝小助手聊天" aria-expanded="false" aria-controls="assistant-panel">
+  <div class="assistant-stage">
+    <div class="assistant-snow-scene" aria-hidden="true">
+      <svg class="assistant-tree" viewBox="0 0 80 110" fill="none">
+        <path d="M36 88h9v18h-9z" fill="#735246"/>
+        <path d="M40 5 17 43h10L8 72h12L4 92h72L60 72h12L53 43h10L40 5Z" fill="#277b62" stroke="#d5f0e5" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M24 43h32M16 72h48M12 91h56" stroke="#fff" stroke-opacity=".72" stroke-width="3" stroke-linecap="round"/>
+        <circle cx="29" cy="56" r="3" fill="#eebd61"/><circle cx="50" cy="67" r="3" fill="#db555d"/><circle cx="35" cy="81" r="3" fill="#eebd61"/><circle cx="51" cy="87" r="3" fill="#d7eaf4"/>
+        <path d="m40 0 2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7L40 0Z" fill="#f8d773"/>
+      </svg>
+      <span class="assistant-snowflake"></span><span class="assistant-snowflake"></span><span class="assistant-snowflake"></span><span class="assistant-snowflake"></span><span class="assistant-snowflake"></span><span class="assistant-snowflake"></span><span class="assistant-snowflake"></span><span class="assistant-snowflake"></span>
+      <span class="assistant-snowbank"></span>
+    </div>
+  <button class="assistant-toggle" type="button" aria-label="戴鹿角的羊駝小助手" title="和羊駝小助手聊天" aria-expanded="false" aria-controls="assistant-panel">
     <svg class="assistant-llama" viewBox="0 0 104 120" fill="none" aria-hidden="true">
       <g stroke="#304b48" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
         <path d="M32 87v22c0 5 11 5 11 0V94m24-5v20c0 5 11 5 11 0V85" fill="#eadcc7"/>
@@ -43,8 +55,16 @@ assistant.innerHTML = `
       </g>
       <circle cx="29" cy="29" r="2" fill="#304b48"/><circle cx="48" cy="29" r="2" fill="#304b48"/>
       <ellipse cx="27" cy="35" rx="3.5" ry="2" fill="#efc3b5"/><ellipse cx="51" cy="35" rx="3.5" ry="2" fill="#efc3b5"/>
+      <g class="assistant-holiday" stroke="#785044" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M27 22C17 16 15 9 16 3m0 10L9 8m8 9-7 1M54 22C64 16 67 9 66 3m0 10 7-5m-8 9 8 1"/>
+        <path d="M29 53c-5 2-8 5-9 10l4 4 4 21c6 7 37 10 51 0l3-22-6-5c-7-5-13-5-20-2l-9 11-8-10Z" fill="#ba3d43" stroke="#8e3034"/>
+        <path d="M26 61c11 7 29 8 48 1m-5 29c-10 4-29 4-39-1" stroke="#fff6e9" stroke-width="6"/>
+        <path d="M51 69v20" stroke="#fff6e9" stroke-width="5"/>
+        <circle cx="52" cy="75" r="1.6" fill="#d9b56c" stroke="none"/><circle cx="52" cy="84" r="1.6" fill="#d9b56c" stroke="none"/>
+      </g>
     </svg>
   </button>
+  </div>
   <section class="assistant-panel" id="assistant-panel" aria-labelledby="assistant-title" hidden>
     <header class="assistant-header">
       <div><span class="assistant-eyebrow">CMUBH LAB</span><h2 id="assistant-title">小助手</h2></div>
@@ -169,6 +189,24 @@ function addAssistantMessage(text, speaker) {
   message.scrollIntoView({ block: 'nearest' });
 }
 
+function getPriorityAssistantReply(question) {
+  const text = question.normalize('NFKC').replace(/\s+/gu, '');
+  const selfHarm = /想自殺|想傷害自己|想死|不想活|想跳樓|要跳樓|準備跳樓|想輕生|要輕生|準備自殺/u;
+  const rooftopRisk = /(?:我|本人|自己|她|他|朋友)?.{0,6}(?:在|站在|待在|坐在|到了)?(?:天台|樓頂|頂樓|屋頂|陽台|欄杆|窗邊).{0,10}(?:好冷|很冷|冷死|想跳|要跳|不想活|不想下去|往下看)/u;
+  if (selfHarm.test(text) || rooftopRisk.test(text)) {
+    if (/朋友|她|他/u.test(text) && !/我在(?:天台|樓頂|頂樓|屋頂|陽台|欄杆|窗邊)/u.test(text)) {
+      return '聽到她可能在高處，我很擔心她的安全。請立刻聯絡她，請她遠離邊緣、走進室內，並找身邊的人陪著她；若有跳下去的風險，請立即撥打 119 求助。';
+    }
+    return '聽到你在高處，我很擔心你的安全。請現在先離開邊緣、走進室內，並請身邊的人陪著你；如果可能會跳下去，請立即撥打 119 求助。你現在能先走到安全的地方嗎？';
+  }
+  if (/懷孕了|我懷孕|她懷孕|有身孕|驗孕(?:棒|結果)?.{0,4}(?:陽性|兩條線)/u.test(text)) {
+    return /她|朋友/u.test(text)
+      ? '謝謝你關心她。你可以先問問她現在感覺如何，陪她到婦產科確認懷孕，並和醫師討論後續產檢；若有腹痛或出血，請儘快就醫。'
+      : '謝謝你願意告訴我。你現在感覺如何？建議到婦產科確認懷孕，並和醫師討論後續產檢；若有腹痛或出血，請儘快就醫。';
+  }
+  return null;
+}
+
 assistantSuggestions.querySelectorAll('button').forEach((button) => {
   button.addEventListener('click', () => {
     if (assistantBusy) return;
@@ -195,6 +233,15 @@ assistantForm.addEventListener('submit', async (event) => {
   addAssistantMessage(question, 'user');
   assistantInput.value = '';
   assistantStatus.textContent = '正在思考，請稍候…';
+  const priorityReply = getPriorityAssistantReply(question);
+  if (priorityReply) {
+    addAssistantMessage(priorityReply, 'bot');
+    assistantStatus.textContent = '';
+    assistantBusy = false;
+    assistantSend.disabled = false;
+    assistantInput.readOnly = false;
+    return;
+  }
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 45000);
 
