@@ -168,7 +168,7 @@ function appendAssistantLinks(message, text) {
         url.hostname === 'www2.bh.cmu.edu.tw' &&
         url.pathname === '/OnlineAppointment/DoctorInfo' &&
         url.searchParams.get('DocNo') === 'D66753';
-      link.textContent = isDoctorBooking ? '谷醫師門診掛號 ↗' : (match[1] || urlText);
+      link.textContent = isDoctorBooking ? '身心科門診掛號 ↗' : (match[1] || urlText);
       link.setAttribute('aria-label', `${link.textContent}（另開新視窗）`);
       message.append(link);
       if (!match[2]) message.append(document.createTextNode(rawUrl.slice(urlText.length)));
@@ -187,6 +187,19 @@ function addAssistantMessage(text, speaker) {
   else message.textContent = text;
   assistantMessages.append(message);
   message.scrollIntoView({ block: 'nearest' });
+}
+
+function getHolidayGreetingReply(message) {
+  const greeting = message.normalize('NFKC')
+    .replace(/[\s\p{P}\p{S}\uFE0F\u200D]+/gu, '')
+    .replace(/祝(?:你|您|羊駝|小助手)/gu, '');
+  if (!/^(?:聖誕(?:節)?快樂|平安夜快樂|新年快樂|過年快樂|春節快樂|節慶快樂|節日快樂|佳節愉快|元旦快樂|跨年快樂)+(?:啊|呀|喔|哦)?$/u.test(greeting)) return null;
+  if (/聖誕|平安夜/u.test(greeting) && /新年|過年|春節|元旦|跨年/u.test(greeting)) {
+    return '聖誕快樂，也祝您新年快樂！謝謝您的祝福，願您和家人平安愉快。';
+  }
+  if (/聖誕|平安夜/u.test(greeting)) return '聖誕快樂！謝謝您的祝福，祝您和家人平安愉快。';
+  if (/新年|過年|春節|元旦|跨年/u.test(greeting)) return '新年快樂！謝謝您的祝福，祝您新的一年平安順心。';
+  return '節慶快樂！謝謝您的祝福，祝您和家人平安愉快。';
 }
 
 function getPriorityAssistantReply(question) {
@@ -233,7 +246,7 @@ assistantForm.addEventListener('submit', async (event) => {
   addAssistantMessage(question, 'user');
   assistantInput.value = '';
   assistantStatus.textContent = '正在思考，請稍候…';
-  const priorityReply = getPriorityAssistantReply(question);
+  const priorityReply = getPriorityAssistantReply(question) || getHolidayGreetingReply(question);
   if (priorityReply) {
     addAssistantMessage(priorityReply, 'bot');
     assistantStatus.textContent = '';
@@ -261,7 +274,8 @@ assistantForm.addEventListener('submit', async (event) => {
     if (typeof data.answer !== 'string' || !data.answer.trim()) {
       throw new Error('未收到有效回答，請稍後再試。');
     }
-    addAssistantMessage(data.answer, 'bot');
+    const answer = data.answer.replace(/歡迎掛號谷醫師|歡迎來看谷醫師的門診/gu, '歡迎掛身心科門診');
+    addAssistantMessage(answer, 'bot');
     assistantStatus.textContent = '';
   } catch (error) {
     assistantInput.value = question;
